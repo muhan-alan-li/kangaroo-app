@@ -318,7 +318,7 @@ mod tests {
     #[test]
     fn exact_requisition_merge_keeps_richer_description_in_either_order() {
         let rich = serde_json::json!({"id":"rich", "source":"newgrad_json", "url":"https://boards.greenhouse.io/acme/jobs/123", "description":"Responsibilities and requirements", "description_source":"feed"});
-        let preferred = serde_json::json!({"id":"preferred", "source":"ats", "url":"https://boards.greenhouse.io/acme/jobs/123", "description":"Brief"});
+        let preferred = serde_json::json!({"id":"preferred", "source":"ats", "url":"https://boards.greenhouse.io/acme/jobs/123", "description":"Detailed description"});
         for inputs in [
             vec![rich.clone(), preferred.clone()],
             vec![preferred.clone(), rich.clone()],

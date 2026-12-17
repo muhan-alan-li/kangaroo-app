@@ -165,7 +165,6 @@ struct PostingRow: Decodable, Identifiable, Hashable {
     let ageDays: Int?
     let posted: String?
     let expiresOn: String?
-    let briefStatus: String?
     let hasText: Bool
     let appliedAt: String?
 
@@ -193,25 +192,8 @@ struct PostingRow: Decodable, Identifiable, Hashable {
         case ageDays = "age_days"
         case posted
         case expiresOn = "expires_on"
-        case briefStatus = "brief_status"
         case hasText = "has_text"
         case appliedAt = "applied_at"
-    }
-}
-
-struct BriefDetail: Decodable {
-    let status: String
-    let engine: String?
-    let generatedAt: String?
-    let error: String?
-    let payload: JSONValue
-
-    private enum CodingKeys: String, CodingKey {
-        case status
-        case engine
-        case generatedAt = "generated_at"
-        case error
-        case payload
     }
 }
 
@@ -245,7 +227,6 @@ struct PostingDetail: Decodable {
     let description: String?
     let descriptionSource: String?
     let summary: PostingSummary?
-    let brief: BriefDetail?
 
     private enum CodingKeys: String, CodingKey {
         case row
@@ -263,7 +244,6 @@ struct PostingDetail: Decodable {
         case description
         case descriptionSource = "description_source"
         case summary
-        case brief
     }
 }
 
@@ -309,44 +289,6 @@ enum ScanState: Decodable, Equatable {
     }
 }
 
-enum InferenceProvider: String, CaseIterable, Codable, Identifiable {
-    case openRouter = "open_router"
-    case deepSeek = "deep_seek"
-    case openAI = "open_ai"
-    case claude
-    case cerebras
-    case custom
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .openRouter: "OpenRouter"
-        case .deepSeek: "DeepSeek"
-        case .openAI: "OpenAI"
-        case .claude: "Claude"
-        case .cerebras: "Cerebras"
-        case .custom: "Custom (OpenAI-compatible)"
-        }
-    }
-}
-
-struct InferenceSettings: Codable, Equatable {
-    var provider: InferenceProvider = .deepSeek
-    var baseURL = ""
-    var model = ""
-    var workspaceID = ""
-
-    private enum CodingKeys: String, CodingKey {
-        case provider, baseURL = "base_url", model, workspaceID = "workspace_id"
-    }
-}
-
-struct InferenceModel: Decodable, Identifiable {
-    let id: String
-    let name: String
-}
-
 struct DashboardSnapshot: Decodable {
     let livePostings: Int
     let seenCount: Int
@@ -356,16 +298,12 @@ struct DashboardSnapshot: Decodable {
     let configFiles: Int
     let scanState: ScanState
     let open: [PostingRow]
-    let shortlisted: [PostingRow]
     let applied: [PostingRow]
-    let briefsEnabled: Bool
     let boardTotal: Int
     let boardOk: Int
     let boardFailing: Int
     let boardBroken: Int
     let settings: JSONValue
-    let inference: InferenceSettings?
-    let supportsInference: Bool?
     let profile: Profile?
     let tiers: [TierOption]
 
@@ -378,16 +316,12 @@ struct DashboardSnapshot: Decodable {
         case configFiles = "config_files"
         case scanState = "scan_state"
         case open
-        case shortlisted
         case applied
-        case briefsEnabled = "briefs_enabled"
         case boardTotal = "board_total"
         case boardOk = "board_ok"
         case boardFailing = "board_failing"
         case boardBroken = "board_broken"
         case settings
-        case inference
-        case supportsInference = "supports_inference"
         case profile
         case tiers
     }
@@ -402,40 +336,19 @@ struct EventEnvelope: Decodable {
         case dashboard(DashboardSnapshot)
         case postingDetail(PostingDetail)
         case scanStatus(ScanState)
-        case briefUpdated(BriefUpdate)
         case resume(Resume)
         case profileSaved(Outcome)
-        case inferenceModels(ModelCatalog)
-        case inferenceSaved(InferenceOutcome)
-        case inferenceChecked(InferenceOutcome)
         case error(Failure)
         case unsupported
 
-        struct BriefUpdate: Decodable {
-            let postingId: String
-            let state: String
-            private enum CodingKeys: String, CodingKey { case postingId = "posting_id", state }
-        }
         struct Resume: Decodable { let text: String? }
         struct Outcome: Decodable { let ok: Bool; let message: String? }
-        struct InferenceOutcome: Decodable {
-            let requestID: String
-            let error: String?
-            private enum CodingKeys: String, CodingKey { case requestID = "request_id", error }
-        }
-        struct ModelCatalog: Decodable {
-            let requestID: String
-            let models: [InferenceModel]
-            let error: String?
-            private enum CodingKeys: String, CodingKey { case requestID = "request_id", models, error }
-        }
         struct Failure: Decodable { let message: String; let source: String }
 
         private enum Variant: String, CodingKey {
             case updateReady = "UpdateReady"
             case dashboard = "Dashboard", postingDetail = "PostingDetail", scanStatus = "ScanStatus"
-            case briefUpdated = "BriefUpdated", resume = "Resume", profileSaved = "ProfileSaved"
-            case inferenceModels = "InferenceModels", inferenceSaved = "InferenceSaved", inferenceChecked = "InferenceChecked", error = "Error"
+            case resume = "Resume", profileSaved = "ProfileSaved", error = "Error"
         }
 
         init(from decoder: Decoder) throws {
@@ -445,12 +358,8 @@ struct EventEnvelope: Decodable {
             case .dashboard: self = try .dashboard(values.decode(DashboardSnapshot.self, forKey: .dashboard))
             case .postingDetail: self = try .postingDetail(values.decode(PostingDetail.self, forKey: .postingDetail))
             case .scanStatus: self = try .scanStatus(values.decode(ScanState.self, forKey: .scanStatus))
-            case .briefUpdated: self = try .briefUpdated(values.decode(BriefUpdate.self, forKey: .briefUpdated))
             case .resume: self = try .resume(values.decode(Resume.self, forKey: .resume))
             case .profileSaved: self = try .profileSaved(values.decode(Outcome.self, forKey: .profileSaved))
-            case .inferenceModels: self = try .inferenceModels(values.decode(ModelCatalog.self, forKey: .inferenceModels))
-            case .inferenceSaved: self = try .inferenceSaved(values.decode(InferenceOutcome.self, forKey: .inferenceSaved))
-            case .inferenceChecked: self = try .inferenceChecked(values.decode(InferenceOutcome.self, forKey: .inferenceChecked))
             case .error: self = try .error(values.decode(Failure.self, forKey: .error))
             case nil: self = .unsupported
             }

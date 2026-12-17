@@ -722,7 +722,7 @@ async fn report_unprobed(pool: &SqlitePool, root: &Path) {
             String::new()
         };
         eprintln!(
-            "[scan] {} harvested boards are not in ats_boards.yaml -- run `jh probe-ats`: {shown}{more}",
+            "[scan] {} harvested boards are not in ats_boards.yaml: {shown}{more}",
             gap.len()
         );
     }

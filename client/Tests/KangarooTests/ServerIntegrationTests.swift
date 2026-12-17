@@ -143,8 +143,6 @@ final class ServerIntegrationTests: XCTestCase {
             helper.currentDirectoryURL = root
             var environment = ProcessInfo.processInfo.environment
             environment["KANGAROO_ROOT"] = root.path
-            // Keep the test away from the user's Keychain and any live provider call.
-            environment["DEEPSEEK_API_KEY"] = "test-placeholder"
             helper.environment = environment
             try helper.run()
             return helper
@@ -177,21 +175,6 @@ final class ServerIntegrationTests: XCTestCase {
                 && model.snapshot?.settings["shortcuts"] == .array([.string("cmd-shift-r"), .string("alt-cmd-f")])
         }
 
-        XCTAssertTrue(model.inferenceAvailable)
-        model.loadInferenceModels(InferenceSettings(provider: .custom), key: "")
-        try await eventually("model discovery reply") {
-            model.catalogStatus == .failed("Enter a valid API URL.")
-        }
-        model.checkInference(InferenceSettings(provider: .openAI, model: "fixture-model"), key: "")
-        try await eventually("inference check reply") {
-            model.inferenceCheck == .failed("Enter an API key.")
-        }
-        let inference = InferenceSettings(provider: .custom, baseURL: "http://localhost:11434/v1", model: "fixture-model")
-        model.saveInference(inference, key: "")
-        try await eventually("inference acknowledgment") {
-            model.providerSave == .saved && model.snapshot?.inference == inference
-        }
-
         let reopened = AppModel(arguments: [])
         reopened.start(in: workspace)
         try await eventually("saved settings on a fresh connection") {
@@ -199,7 +182,6 @@ final class ServerIntegrationTests: XCTestCase {
                 && reopened.appearance == .dark
                 && reopened.scanShortcut == "cmd-shift-r"
                 && reopened.filterShortcut == "alt-cmd-f"
-                && reopened.snapshot?.inference == inference
         }
 
         reopened.setAppearance(.system)
@@ -220,7 +202,6 @@ final class ServerIntegrationTests: XCTestCase {
         try await eventually("profile and settings on replacement helper") {
             updated.snapshot?.profile?.candidate.name == "Test Candidate"
                 && updated.scanShortcut == "cmd-shift-r"
-                && updated.snapshot?.inference == inference
         }
         XCTAssertNotEqual(model.connection, .connected)
     }

@@ -2,7 +2,6 @@ import SwiftUI
 
 private enum DashboardSection: String, CaseIterable, Identifiable {
     case postings = "Postings"
-    case shortlist = "Shortlist"
     case applied = "Applied"
 
     var id: Self { self }
@@ -10,7 +9,6 @@ private enum DashboardSection: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .postings: "tray"
-        case .shortlist: "bookmark"
         case .applied: "checkmark.circle"
         }
     }
@@ -18,7 +16,6 @@ private enum DashboardSection: String, CaseIterable, Identifiable {
     var emptyMessage: String {
         switch self {
         case .postings: "New matches appear here after a scan."
-        case .shortlist: "Generate a brief for a posting to shortlist it."
         case .applied: "Mark a posting applied after you apply on the employer’s site."
         }
     }
@@ -26,7 +23,6 @@ private enum DashboardSection: String, CaseIterable, Identifiable {
     var emptyTitle: String {
         switch self {
         case .postings: "No Postings"
-        case .shortlist: "No Shortlisted Postings"
         case .applied: "No Applied Postings"
         }
     }
@@ -35,7 +31,6 @@ private enum DashboardSection: String, CaseIterable, Identifiable {
         guard let snapshot else { return [] }
         switch self {
         case .postings: return snapshot.open
-        case .shortlist: return snapshot.shortlisted
         case .applied: return snapshot.applied
         }
     }
@@ -51,7 +46,6 @@ struct DashboardView: View {
     @State private var showsLocationFilter = false
     @State private var locationQuery = ""
     @State private var selectedID: String?
-    @State private var markedIDs: Set<String> = []
     @State private var newestFirst = true
     @State private var page = 0
     @State private var hoveredSection: DashboardSection?
@@ -119,10 +113,6 @@ struct DashboardView: View {
         Dictionary(tiers.map { ($0.key, $0.label) }, uniquingKeysWith: { first, _ in first })
     }
 
-    private var markedOpenIDs: [String] {
-        (model.snapshot?.open ?? []).map(\.id).filter(markedIDs.contains)
-    }
-
     var body: some View {
         Group {
             if model.snapshot == nil {
@@ -188,9 +178,6 @@ struct DashboardView: View {
         .onChange(of: searchText) { filtersChanged() }
         .onChange(of: locationSelection) { filtersChanged() }
         .onChange(of: newestFirst) { page = 0 }
-        .onChange(of: model.snapshot?.open.map(\.id)) { _, open in
-            markedIDs.formIntersection(open ?? [])
-        }
     }
 
     private var workspace: some View {
@@ -345,7 +332,7 @@ struct DashboardView: View {
     private func postingPane(id: String) -> some View {
         Group {
             if let detail = model.postingDetail, detail.row.id == id {
-                DashboardPostingDetail(model: model, detail: detail, showsBrief: section == .shortlist) {
+                DashboardPostingDetail(model: model, detail: detail) {
                     selectedID = nil
                 }
                 .id(id)
@@ -559,19 +546,10 @@ struct DashboardView: View {
     }
 
     private func table(_ rows: [PostingRow], width: CGFloat, rowHeight: CGFloat, compact: Bool) -> some View {
-        let columns = PostingColumnLayout(width: width, compact: compact, showsSelection: section == .postings)
+        let columns = PostingColumnLayout(width: width, compact: compact)
         return VStack(spacing: 0) {
             postingLine(
                 columns,
-                select: Group {
-                    if compact {
-                        Image(systemName: "checkmark.square")
-                            .accessibilityLabel("Select")
-                            .help("Select postings for a brief")
-                    } else {
-                        Text("Select")
-                    }
-                },
                 date: Button {
                     newestFirst.toggle()
                 } label: {
@@ -598,11 +576,6 @@ struct DashboardView: View {
                 let location = row.normalizedLocationText ?? "—"
                 postingLine(
                     columns,
-                    select: Toggle(isOn: markBinding(row.id)) {
-                        Text("Select \(row.title) at \(row.company) for a brief")
-                    }
-                    .toggleStyle(.checkbox)
-                    .labelsHidden(),
                     date: Text(dashboardPostingDate(row.posted))
                         .font(WorkspaceType.metadata)
                         .foregroundStyle(palette.muted),
@@ -630,14 +603,11 @@ struct DashboardView: View {
         }
     }
 
-    private func postingLine<Select: View, Date: View, Location: View, Title: View, Company: View>(
-        _ columns: PostingColumnLayout, select: Select, date: Date, location: Location,
+    private func postingLine<Date: View, Location: View, Title: View, Company: View>(
+        _ columns: PostingColumnLayout, date: Date, location: Location,
         title: Title, company: Company
     ) -> some View {
         HStack(spacing: columns.spacing) {
-            if columns.showsSelection {
-                select.lineLimit(1).frame(width: columns.selection, alignment: .leading)
-            }
             date.lineLimit(1).frame(width: columns.date, alignment: .leading)
             location.lineLimit(1).frame(width: columns.location, alignment: .leading)
             title.frame(maxWidth: .infinity, alignment: .leading)
@@ -669,49 +639,15 @@ struct DashboardView: View {
     }
 
     private var statusBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if section == .postings, !markedOpenIDs.isEmpty, model.snapshot?.briefsEnabled != true {
-                Text("Configure an inference provider in Settings to generate briefs.")
-            }
-            HStack {
-                scanStatus.font(WorkspaceType.metadata).lineLimit(1)
-                Spacer(minLength: 8)
-                if section == .postings { briefControls.fixedSize() }
-            }
+        HStack {
+            scanStatus.font(WorkspaceType.metadata).lineLimit(1)
+            Spacer(minLength: 8)
         }
         .font(.callout)
         .foregroundStyle(palette.muted)
         .controlSize(.small)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-    }
-
-    private var briefControls: some View {
-        let count = markedOpenIDs.count
-        return HStack(spacing: 8) {
-            if count > 0 { Text("\(count) selected").font(WorkspaceType.metadata) }
-            Button("Select All") { markedIDs.formUnion(filteredRows.map(\.id)) }
-                .disabled(filteredRows.isEmpty)
-            Button("Clear") { markedIDs.removeAll() }
-                .disabled(count == 0)
-            Button("Generate Briefs") {
-                model.makeBriefs(markedOpenIDs)
-                markedIDs.removeAll()
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(palette.action)
-            .disabled(count == 0 || !isConnected || model.snapshot?.briefsEnabled != true)
-            .help(model.snapshot?.briefsEnabled == true ? "Generate briefs for the selected postings" : "Configure an inference provider in Settings to generate briefs")
-        }
-    }
-
-    private func markBinding(_ id: String) -> Binding<Bool> {
-        Binding {
-            markedIDs.contains(id)
-        } set: { marked in
-            if marked { markedIDs.insert(id) }
-            else { markedIDs.remove(id) }
-        }
     }
 
     private func openFirstPosting(_ id: String) {
@@ -730,11 +666,9 @@ struct DashboardView: View {
 private struct PostingColumnLayout {
     let width: CGFloat
     let compact: Bool
-    let showsSelection: Bool
 
     var inset: CGFloat { compact ? 10 : 16 }
     var spacing: CGFloat { compact ? 7 : 14 }
-    var selection: CGFloat { compact ? 20 : 38 }
     var date: CGFloat { compact ? 55 : 82 }
     var location: CGFloat { compact ? 72 : min(230, width * 0.205) }
     var company: CGFloat { compact ? 64 : min(155, width * 0.145) }

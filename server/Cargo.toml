@@ -2,11 +2,9 @@
 resolver = "3"
 members = [
     "crates/kangaroo-core",
-    "crates/kangaroo-cli",
     "crates/kangaroo-scan",
     "crates/kangaroo-protocol",
     "crates/kangaroo-engine",
-    "crates/kangaroo-brief",
     "crates/kangaroo-server",
 ]
 

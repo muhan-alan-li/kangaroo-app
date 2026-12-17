@@ -5,19 +5,12 @@ struct DashboardPostingDetail: View {
     let detail: PostingDetail
     let close: () -> Void
     private var palette = WorkspacePalette()
-    @State private var selectedTab: DetailTab
     @State private var locationsExpanded = false
 
-    private enum DetailTab: String, CaseIterable {
-        case posting = "Posting"
-        case brief = "Fit Brief"
-    }
-
-    init(model: AppModel, detail: PostingDetail, showsBrief: Bool, close: @escaping () -> Void) {
+    init(model: AppModel, detail: PostingDetail, close: @escaping () -> Void) {
         self.model = model
         self.detail = detail
         self.close = close
-        _selectedTab = State(initialValue: showsBrief ? .brief : .posting)
     }
 
     private var row: PostingRow { detail.row }
@@ -46,14 +39,6 @@ struct DashboardPostingDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                Picker("Detail view", selection: $selectedTab) {
-                    ForEach(DetailTab.allCases, id: \.self) { tab in
-                        Text(tab.rawValue).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
                 Spacer(minLength: 0)
                 PostingPaneCloseButton(close: close)
             }
@@ -66,14 +51,13 @@ struct DashboardPostingDetail: View {
                 VStack(alignment: .leading, spacing: 20) {
                     header
                     WorkspaceRule()
-                    if selectedTab == .posting { postingContent } else { briefContent }
+                    postingContent
                 }
                 .font(.callout)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
             }
-            .id(selectedTab)
             WorkspaceRule()
             applicationActions
         }
@@ -123,9 +107,7 @@ struct DashboardPostingDetail: View {
                     .padding(.horizontal, 7).padding(.vertical, 3)
                     .background(palette.selection, in: RoundedRectangle(cornerRadius: 4))
             }
-            if selectedTab == .posting {
-                postingFacts
-            }
+            postingFacts
         }
     }
 
@@ -157,37 +139,6 @@ struct DashboardPostingDetail: View {
                      : "A posting summary is unavailable. Open the posting for details.")
                     .foregroundStyle(.secondary)
             }
-            DisclosureGroup("Listing details") {
-                factRows([
-                    ("Listed location", row.location),
-                    ("Source", row.source),
-                    ("Board", row.ats),
-                    ("Description source", detail.descriptionSource),
-                ])
-                .padding(.top, 8)
-            }
-            .foregroundStyle(palette.muted)
-        }
-    }
-
-    private var briefContent: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            if row.briefStatus == "running" {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small).accessibilityHidden(true)
-                    Text("Writing fit brief…")
-                }
-                .foregroundStyle(palette.muted)
-            }
-            if let brief = detail.brief {
-                DashboardBrief(brief: brief)
-            } else if row.briefStatus != "running" {
-                Text("Generate a fit brief to review evidence and résumé suggestions.")
-                    .foregroundStyle(palette.muted)
-            }
-            if row.briefStatus != "running" {
-                briefButton
-            }
             if !flags.isEmpty {
                 bulletSection("Screening flags", flags)
             }
@@ -204,6 +155,16 @@ struct DashboardPostingDetail: View {
                 }
                 .foregroundStyle(palette.muted)
             }
+            DisclosureGroup("Listing details") {
+                factRows([
+                    ("Listed location", row.location),
+                    ("Source", row.source),
+                    ("Board", row.ats),
+                    ("Description source", detail.descriptionSource),
+                ])
+                .padding(.top, 8)
+            }
+            .foregroundStyle(palette.muted)
         }
     }
 
@@ -225,20 +186,6 @@ struct DashboardPostingDetail: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(palette.surface)
-    }
-
-    private var briefButton: some View {
-        let label = row.briefStatus == "ok" ? "Rewrite Brief" : row.briefStatus == "failed" ? "Retry Brief" : "Generate Brief"
-        return VStack(alignment: .leading, spacing: 6) {
-            Button(label) { model.makeBrief(row.id) }
-                .buttonStyle(.bordered)
-                .disabled(!isConnected || model.snapshot?.briefsEnabled != true)
-            if model.snapshot?.briefsEnabled != true {
-                Text("Configure a provider in Settings → Inference to generate briefs.")
-                    .font(.caption)
-                    .foregroundStyle(palette.muted)
-            }
-        }
     }
 
     @ViewBuilder private func bulletSection(_ title: String, _ values: [String]) -> some View {
@@ -292,91 +239,5 @@ struct PostingPaneCloseButton: View {
             .buttonStyle(.borderless)
             .keyboardShortcut(.escape, modifiers: [])
             .help("Close Posting Details (Esc)")
-    }
-}
-
-private struct DashboardBrief: View {
-    let brief: BriefDetail
-    private var palette = WorkspacePalette()
-
-    private var payload: JSONValue { brief.payload }
-    private var tailoring: JSONValue? { payload["tailoring"] }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                if let verdict = string(payload["verdict"]) {
-                    Text(verdict)
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                Text(status)
-                    .font(WorkspaceType.metadata)
-                    .foregroundStyle(palette.muted)
-            }
-            let skills = strings(payload["key_skills"])
-            if !skills.isEmpty { detailBlock("Key skills", value: skills.joined(separator: ", ")) }
-            let missing = strings(tailoring?["missing"])
-            if !missing.isEmpty {
-                detailBlock("Gaps", value: missing.map { "• \($0)" }.joined(separator: "\n"))
-            }
-            if let lead = string(tailoring?["lead_with"]) {
-                detailBlock("Lead With", value: lead)
-            }
-            edits
-            if let notes = string(tailoring?["notes"]) {
-                detailBlock("Notes", value: notes)
-            }
-            let dropped = payload["reword_dropped"]?.arrayValue?.count ?? 0
-            if dropped > 0 {
-                Text("\(dropped) edits omitted because the original wording wasn’t in the résumé.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            let flags = strings(payload["reword_flags"])
-            if !flags.isEmpty { detailBlock("Unverified Terms", value: flags.joined(separator: ", ")) }
-            if let error = brief.error { Text(error).foregroundStyle(.red) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var status: String {
-        let label: String
-        switch brief.status {
-        case "ok": label = "Ready"
-        case "failed": label = "Failed"
-        case "running": label = "Writing"
-        default: label = brief.status.capitalized
-        }
-        return [label, brief.generatedAt.map { dashboardTimestamp($0) }].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    @ViewBuilder private var edits: some View {
-        if let edits = tailoring?["reword"]?.arrayValue {
-            ForEach(Array(edits.enumerated()), id: \.offset) { _, edit in
-                if let after = string(edit["after"]) {
-                    let heading = [string(edit["req"]), string(edit["where"])].compactMap { $0 }.joined(separator: " · ")
-                    detailBlock(heading.isEmpty ? "Résumé Edit" : heading, value: after)
-                }
-            }
-        }
-    }
-
-    private func detailBlock(_ heading: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(heading).font(.callout.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            Text(value)
-        }
-    }
-
-    private func string(_ value: JSONValue?) -> String? {
-        guard let string = value?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !string.isEmpty
-        else { return nil }
-        return string
-    }
-
-    private func strings(_ value: JSONValue?) -> [String] {
-        value?.arrayValue?.compactMap { string($0) } ?? []
     }
 }

@@ -43,8 +43,7 @@ async fn backfill(tx: &mut Transaction<'_, Sqlite>) -> anyhow::Result<()> {
     let rows = sqlx::query_as::<_, LegacyPosting>(
         "SELECT id, company, title, location, ats, posted, age_days, scanned_at
          FROM postings WHERE normalized_location_json IS NULL
-           AND (retired_at IS NULL OR id IN (SELECT posting_id FROM applied)
-                OR id IN (SELECT posting_id FROM briefs WHERE status IN ('ok', 'running')))",
+           AND (retired_at IS NULL OR id IN (SELECT posting_id FROM applied))",
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -87,14 +86,12 @@ struct Candidate {
     first_seen_at: String,
     has_text: bool,
     applied: bool,
-    shortlisted: bool,
 }
 
 impl Candidate {
-    fn rank(&self) -> (bool, bool, bool, i32, bool, bool, &str, &str) {
+    fn rank(&self) -> (bool, bool, i32, bool, bool, &str, &str) {
         (
             !self.applied,
-            !self.shortlisted,
             self.url.is_none(),
             source_preference(&self.source),
             self.duplicate_of.is_some(),
@@ -114,10 +111,9 @@ pub(crate) async fn reconcile(
     backfill(tx).await?;
     let rows = sqlx::query_as::<_, Candidate>(
         "SELECT p.id, p.source, p.url, p.posting_match_key, p.duplicate_of, p.first_seen_at, p.has_text,
-                a.posting_id IS NOT NULL AS applied, b.posting_id IS NOT NULL AS shortlisted
+                a.posting_id IS NOT NULL AS applied
          FROM postings p LEFT JOIN applied a ON a.posting_id = p.id
-            LEFT JOIN briefs b ON b.posting_id = p.id AND b.status IN ('ok', 'running')
-         WHERE p.retired_at IS NULL OR a.posting_id IS NOT NULL OR b.posting_id IS NOT NULL",
+         WHERE p.retired_at IS NULL OR a.posting_id IS NOT NULL",
     )
     .fetch_all(&mut **tx)
     .await?;

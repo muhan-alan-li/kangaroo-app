@@ -69,7 +69,7 @@ struct SettingsView: View {
     @Environment(\.openWindow) private var openWindow
     private var palette = WorkspacePalette()
 
-    private enum Pane { case general, profile, inference }
+    private enum Pane { case general, profile }
 
     private enum ShortcutAction: String, CaseIterable, Identifiable {
         case scan = "Scan now"
@@ -90,9 +90,6 @@ struct SettingsView: View {
             profile
                 .tabItem { Label("Profile", systemImage: "person.crop.circle") }
                 .tag(Pane.profile)
-            InferenceSettingsView(model: model)
-                .tabItem { Label("Inference", systemImage: "sparkles") }
-                .tag(Pane.inference)
         }
         .frame(width: 560, height: 450)
         .background(palette.canvas)

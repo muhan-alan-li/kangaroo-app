@@ -20,9 +20,13 @@ pub use kangaroo_core::roles::{self as roles_catalog, RoleFamily};
 
 /// The socket both processes use unless `KANGAROO_SOCKET_PATH` overrides it.
 pub fn default_socket_path() -> PathBuf {
-    std::env::var_os("KANGAROO_SOCKET_PATH")
+    std::env::var_os(kangaroo_core::paths::ENV_SOCKET_PATH)
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("data/state/kangaroo.sock"))
+        .unwrap_or_else(|| {
+            kangaroo_core::paths::root()
+                .join(kangaroo_core::paths::STATE_DIR)
+                .join("kangaroo.sock")
+        })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,31 +40,6 @@ pub struct Settings {
     pub values: serde_json::Value,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum InferenceProvider {
-    OpenRouter,
-    DeepSeek,
-    OpenAi,
-    Claude,
-    Cerebras,
-    Custom,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct InferenceSettings {
-    pub provider: InferenceProvider,
-    pub base_url: String,
-    pub model: String,
-    pub workspace_id: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct InferenceModel {
-    pub id: String,
-    pub name: String,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Command {
     PrepareUpdate,
@@ -70,16 +49,10 @@ pub enum Command {
         mode: ScanMode,
     },
     CancelScan,
-    MakeBrief {
-        posting_id: String,
-    },
     /// Ask for one posting's full record: its text, its salary fields, and its
-    /// brief. The dashboard lists keep only what the table draws.
+    /// summary. The dashboard lists keep only what the table draws.
     PostingDetail {
         posting_id: String,
-    },
-    MakeBriefs {
-        posting_ids: Vec<String>,
     },
     Apply {
         posting_id: String,
@@ -87,30 +60,12 @@ pub enum Command {
     Unapply {
         posting_ids: Vec<String>,
     },
-    SaveDeepSeekKey {
-        key: String,
-    },
-    ListInferenceModels {
-        request_id: String,
-        settings: InferenceSettings,
-        key: String,
-    },
-    CheckInference {
-        request_id: String,
-        settings: InferenceSettings,
-        key: String,
-    },
-    SaveInference {
-        request_id: String,
-        settings: InferenceSettings,
-        key: String,
-    },
     SaveSettings {
         settings: Settings,
     },
     /// Write the user's profile. When `resume_text` is present the server also
-    /// writes the resume file the brief engine reads. The profile is marked
-    /// complete when it is saved from setup, so the app stops showing it.
+    /// writes the resume file the app reads. The profile is marked complete
+    /// when it is saved from setup, so the app stops showing it.
     SaveProfile {
         profile: Box<Profile>,
         #[serde(default)]
@@ -165,21 +120,8 @@ pub struct PostingRow {
     pub age_days: Option<i64>,
     pub posted: Option<String>,
     pub expires_on: Option<String>,
-    pub brief_status: Option<String>,
     pub has_text: bool,
     pub applied_at: Option<String>,
-}
-
-/// The brief attached to one posting. `payload` is the stage-C object, so the
-/// drawer can show the verdict without a second model call.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BriefDetail {
-    pub status: String,
-    pub engine: Option<String>,
-    pub generated_at: Option<String>,
-    pub error: Option<String>,
-    #[serde(default)]
-    pub payload: serde_json::Value,
 }
 
 /// Employer wording grouped by explicitly identified section.
@@ -212,7 +154,6 @@ pub struct PostingDetail {
     pub description_source: Option<String>,
     #[serde(default)]
     pub summary: PostingSummary,
-    pub brief: Option<BriefDetail>,
 }
 
 /// One row of the location filter: the `location_tiers` key a posting carries
@@ -237,12 +178,7 @@ pub struct DashboardSnapshot {
     #[serde(default)]
     pub open: Vec<PostingRow>,
     #[serde(default)]
-    pub shortlisted: Vec<PostingRow>,
-    #[serde(default)]
     pub applied: Vec<PostingRow>,
-    /// True when an inference connection is available for briefs.
-    #[serde(default)]
-    pub briefs_enabled: bool,
     #[serde(default)]
     pub board_total: i64,
     #[serde(default)]
@@ -255,10 +191,6 @@ pub struct DashboardSnapshot {
     /// keeping its own copy of the file.
     #[serde(default)]
     pub settings: serde_json::Value,
-    #[serde(default)]
-    pub inference: Option<InferenceSettings>,
-    #[serde(default)]
-    pub supports_inference: bool,
     /// The user's search profile, or `None` before setup has run. A profile
     /// that is present but not complete still means "show setup".
     #[serde(default)]
@@ -277,10 +209,6 @@ pub enum EngineEvent {
     Dashboard(DashboardSnapshot),
     PostingDetail(PostingDetail),
     ScanStatus(ScanState),
-    BriefUpdated {
-        posting_id: String,
-        state: String,
-    },
     /// The resume text, in reply to `Command::LoadResume`.
     Resume {
         text: Option<String>,
@@ -291,22 +219,6 @@ pub enum EngineEvent {
     ProfileSaved {
         ok: bool,
         message: String,
-    },
-    DeepSeekKeySaved {
-        ok: bool,
-    },
-    InferenceModels {
-        request_id: String,
-        models: Vec<InferenceModel>,
-        error: Option<String>,
-    },
-    InferenceChecked {
-        request_id: String,
-        error: Option<String>,
-    },
-    InferenceSaved {
-        request_id: String,
-        error: Option<String>,
     },
     Error {
         kind: ErrorKind,

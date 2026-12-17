@@ -1,4 +1,4 @@
-//! Posting text for the brief engine. The dashboard never fetches; the scan
+//! Posting text for the detail drawer. The dashboard never fetches; the scan
 //! fills this cache, bounded per run, and reuses it forever.
 
 use anyhow::Result;
@@ -11,7 +11,7 @@ use kangaroo_core::{
 use kangaroo_scan::ScanContext;
 use regex::Regex;
 use serde_json::Value;
-use sqlx::{Row, SqlitePool};
+use sqlx::SqlitePool;
 use std::{collections::HashMap, sync::OnceLock, time::Duration};
 
 pub const DESC_LIMIT: usize = 6000;
@@ -197,84 +197,9 @@ pub async fn harvest(
     Ok(())
 }
 
-/// A brief may only run when there is actual posting text to read.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Hydration {
-    Ready,
-    Unavailable(String),
-}
-
 fn usable(text: &str, title: &str) -> bool {
     let text = text.trim();
     !text.is_empty() && !text.eq_ignore_ascii_case(title.trim())
-}
-
-/// Resolve one cache miss using only the source-specific, guarded detail APIs.
-/// A failed lookup remains retryable on the next brief request.
-pub async fn hydrate(
-    pool: &SqlitePool,
-    root: &std::path::Path,
-    posting_id: &str,
-) -> Result<Hydration> {
-    hydrate_with(pool, posting_id, |posting| async move {
-        let http = kangaroo_scan::HttpClient::from_sources_file(
-            &kangaroo_core::paths::config_dir(root).join("sources.yaml"),
-        )?;
-        let ctx = ScanContext::with_root(http, root);
-        Ok(fetch(&ctx, &posting).await)
-    })
-    .await
-}
-
-async fn hydrate_with<F, Fut>(
-    pool: &SqlitePool,
-    posting_id: &str,
-    fetch_detail: F,
-) -> Result<Hydration>
-where
-    F: FnOnce(Value) -> Fut,
-    Fut: std::future::Future<Output = Result<Option<String>>>,
-{
-    let Some(row) = sqlx::query("SELECT p.title, p.url, p.ats, d.text FROM postings p LEFT JOIN descriptions d ON d.posting_id = p.id WHERE p.id = ?")
-        .bind(posting_id).fetch_optional(pool).await? else {
-        return Ok(Hydration::Unavailable("Posting no longer exists.".into()));
-    };
-    let title: String = row.try_get("title")?;
-    let cached: Option<String> = row.try_get("text")?;
-    if cached.is_some_and(|text| usable(&text, &title)) {
-        return Ok(Hydration::Ready);
-    }
-    let url: Option<String> = row.try_get("url")?;
-    let ats: Option<String> = row.try_get("ats")?;
-    let inferred = url
-        .as_deref()
-        .and_then(apply_signature)
-        .map(|signature| signature.0);
-    let posting = serde_json::json!({"url": url, "ats": ats.or(inferred)});
-    let Some(source) = fetcher(&posting) else {
-        return Ok(Hydration::Unavailable(
-            "This source does not support fetching posting details. Open the posting to read it."
-                .into(),
-        ));
-    };
-    let text = match tokio::time::timeout(Duration::from_secs(20), fetch_detail(posting)).await {
-        Ok(result) => result?,
-        Err(_) => None,
-    };
-    let Some(text) = text.filter(|text| usable(text, &title)) else {
-        return Ok(Hydration::Unavailable(
-            "Posting text could not be fetched. Try again or open the posting.".into(),
-        ));
-    };
-    let mut tx = pool.begin().await?;
-    sqlx::query("INSERT INTO descriptions(posting_id, text, source, fetched_at) VALUES(?, ?, ?, ?) ON CONFLICT(posting_id) DO UPDATE SET text=excluded.text, source=excluded.source, fetched_at=excluded.fetched_at")
-        .bind(posting_id).bind(&text).bind(source).bind(chrono::Utc::now().to_rfc3339()).execute(&mut *tx).await?;
-    sqlx::query("UPDATE postings SET has_text = 1 WHERE id = ?")
-        .bind(posting_id)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
-    Ok(Hydration::Ready)
 }
 
 fn fetcher(posting: &Value) -> Option<&'static str> {
@@ -425,29 +350,7 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn hydration_uses_cached_text_and_reports_unsupported_sources() {
-        let pool = sqlx::sqlite::SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect("sqlite::memory:")
-            .await
-            .unwrap();
-        sqlx::query("CREATE TABLE postings (id TEXT PRIMARY KEY, title TEXT, url TEXT, ats TEXT, has_text INTEGER)").execute(&pool).await.unwrap();
-        sqlx::query("CREATE TABLE descriptions (posting_id TEXT PRIMARY KEY, text TEXT, source TEXT, fetched_at TEXT)").execute(&pool).await.unwrap();
-        sqlx::query("INSERT INTO postings VALUES ('cached', 'Engineer', NULL, NULL, 1), ('missing', 'Engineer', 'https://example.com/job', NULL, 0)").execute(&pool).await.unwrap();
-        sqlx::query("INSERT INTO descriptions VALUES ('cached', 'Build systems in Rust', 'feed', NULL), ('missing', 'Engineer', 'feed', NULL)").execute(&pool).await.unwrap();
-        assert_eq!(
-            hydrate(&pool, std::path::Path::new("."), "cached")
-                .await
-                .unwrap(),
-            Hydration::Ready
-        );
-        assert!(
-            matches!(hydrate(&pool, std::path::Path::new("."), "missing").await.unwrap(), Hydration::Unavailable(reason) if reason.contains("does not support"))
-        );
-    }
-
-    #[tokio::test]
-    async fn budget_skipped_text_is_fetched_on_demand_and_cached_with_provenance() {
+    async fn budget_skipped_text_is_not_fetched() {
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
             .max_connections(1)
             .connect("sqlite::memory:")
@@ -473,40 +376,6 @@ mod tests {
                 .await
                 .unwrap(),
             0
-        );
-        let outcome = hydrate_with(&pool, "p", |posting| async move {
-            assert_eq!(posting["ats"], "greenhouse");
-            assert_eq!(posting["url"], "https://boards.greenhouse.io/acme/jobs/123");
-            Ok(Some("Build reliable Rust services".to_owned()))
-        })
-        .await
-        .unwrap();
-        assert_eq!(outcome, Hydration::Ready);
-        let cached: (String, String, Option<String>) = sqlx::query_as(
-            "SELECT text, source, fetched_at FROM descriptions WHERE posting_id='p'",
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        assert_eq!(cached.0, "Build reliable Rust services");
-        assert_eq!(cached.1, "greenhouse");
-        assert!(cached.2.is_some());
-        assert_eq!(
-            sqlx::query_scalar::<_, i64>("SELECT has_text FROM postings WHERE id='p'")
-                .fetch_one(&pool)
-                .await
-                .unwrap(),
-            1
-        );
-        assert_eq!(
-            hydrate_with(&pool, "p", |_| async {
-                panic!("cache must avoid a second fetch");
-                #[allow(unreachable_code)]
-                Ok(None)
-            })
-            .await
-            .unwrap(),
-            Hydration::Ready
         );
     }
 

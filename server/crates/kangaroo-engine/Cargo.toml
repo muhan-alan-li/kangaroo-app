@@ -19,4 +19,3 @@ tokio.workspace = true
 kangaroo-core = { path = "../kangaroo-core" }
 kangaroo-protocol = { path = "../kangaroo-protocol" }
 kangaroo-scan = { path = "../kangaroo-scan" }
-kangaroo-brief = { path = "../kangaroo-brief" }

@@ -16,7 +16,7 @@ use objc2_foundation::{NSData, NSSize, NSString};
 use std::cell::RefCell;
 
 /// Peek's monochrome vector mark, shared with the SwiftUI workspace.
-const MENUBAR_ICON: &[u8] = include_bytes!("../../../assets/kangaroo-menubar.svg");
+const MENUBAR_ICON: &[u8] = include_bytes!("../../../../client/assets/kangaroo-menubar.svg");
 
 /// Let AppKit tint the mark for the menu bar's appearance and selection state.
 fn menu_bar_image() -> Option<Retained<NSImage>> {

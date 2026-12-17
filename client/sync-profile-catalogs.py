@@ -6,8 +6,8 @@ import re
 import shutil
 
 root = Path(__file__).resolve().parent.parent
-core = root / "crates" / "kangaroo-core" / "src"
-resources = root / "macos" / "Sources" / "Kangaroo" / "Resources"
+core = root / "server" / "crates" / "kangaroo-core" / "src"
+resources = root / "client" / "Sources" / "Kangaroo" / "Resources"
 resources.mkdir(parents=True, exist_ok=True)
 for filename in ("na_cities.tsv", "na_admin1.tsv"):
     shutil.copyfile(core / "data" / filename, resources / filename)

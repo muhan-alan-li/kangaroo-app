@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
 
-if [ -f macos/.env.alpha ]; then
+if [ -f client/.env.alpha ]; then
     set -a
-    . ./macos/.env.alpha
+    . ./client/.env.alpha
     set +a
 fi
 
@@ -30,16 +30,16 @@ stage="$root/target/alpha/$VERSION-$BUILD_NUMBER"
 mkdir -p "$stage"
 trap 'echo "Release failed; remove the incomplete stage before retrying: $stage" >&2' HUP INT TERM EXIT
 swift_build() {
-    swift build --package-path macos --scratch-path "$root/target/swift" -c release "$@"
+    swift build --package-path client --scratch-path "$root/target/swift" -c release "$@"
 }
-minimum_os=$(/usr/bin/plutil -extract LSMinimumSystemVersion raw macos/Info.plist)
+minimum_os=$(/usr/bin/plutil -extract LSMinimumSystemVersion raw client/Info.plist)
 sdk_version=$(xcrun --sdk macosx --show-sdk-version)
 swift_build -Xlinker -platform_version -Xlinker macos -Xlinker "$minimum_os" -Xlinker "$sdk_version" \
     -Xlinker -rpath -Xlinker @executable_path/../Frameworks
-${CARGO:-cargo} build --release -p kangaroo-server
+${CARGO:-cargo} build --release --manifest-path server/Cargo.toml -p kangaroo-server
 swift_bin=$(swift_build --show-bin-path)
 app="$stage/Kangaroo.app"
-sh macos/package-app.sh "$swift_bin" target/release/kangaroo-server "$app"
+sh client/package-app.sh "$swift_bin" server/target/release/kangaroo-server "$app"
 plist="$app/Contents/Info.plist"
 helper="$app/Contents/Helpers/KangarooHelper.app"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$plist"
@@ -84,7 +84,7 @@ if len(items) != 1 or not items[0].get(ns + "edSignature"):
 print(items[0].get(ns + "edSignature"))
 PYCODE
 )
-swift macos/verify-alpha.swift "$stage/$name.dmg" "$SPARKLE_PUBLIC_KEY" "$signature"
+swift client/verify-alpha.swift "$stage/$name.dmg" "$SPARKLE_PUBLIC_KEY" "$signature"
 rm -rf "$app"
 rm -f "$stage/$name.$ext"
 trap - HUP INT TERM EXIT

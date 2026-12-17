@@ -7,7 +7,7 @@ to create the signing key. Keep its private key in Keychain and back it up
 outside this repository. Keep the same key and feed URL across updates. Losing
 the key prevents these ad hoc builds from accepting updates.
 
-Put the release settings in the gitignored `macos/.env.alpha` file using
+Put the release settings in the gitignored `client/.env.alpha` file using
 shell assignment syntax. The release script loads the file when present, and
 assignments in it override inherited environment values.
 
@@ -38,13 +38,13 @@ opening it in Privacy & Security. The release uses the build Mac's architecture.
 On a second Mac with the matching architecture:
 
 1. Download the `0.1.0` DMG and drag Kangaroo to Applications. Launch the copied app.
-2. Finish profile setup and populate Postings, Shortlist and Applied.
+2. Finish profile setup and populate Postings and Applied.
 3. Publish `0.1.1`. Check for updates, confirm that the release notes appear,
-   start a scan or brief, and choose **Install and Relaunch**. Confirm that running
+   start a scan, and choose **Install and Relaunch**. Confirm that running
    work finishes, the app relaunches as `0.1.1`, the same records are visible,
    and a new scan runs.
 4. Check again at the latest version. Temporarily test an unreachable feed and
    a tampered copy of an update on a test feed to confirm the errors are visible.
 5. If the installer cannot replace the app, choose **Check for Updates…** again
    and select **Download DMG**. Quit Kangaroo and replace the app in Applications,
-   then confirm that the profile, postings, briefs and application history remain.
+   then confirm that the profile, postings and application history remain.

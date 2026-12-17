@@ -5,23 +5,25 @@
 #   make run-release     launch the app from the latest staged DMG
 #   make check           format, lint and test everything
 #
-# This branch builds the SwiftUI dashboard and the Rust engine and menu-bar server.
+# This branch builds the SwiftUI dashboard in client/ and the Rust engine and
+# menu-bar server in server/.
 #
 # SwiftUI builds require the full Xcode toolchain.
 
 CARGO        ?= cargo
+CARGO_MANIFEST := server/Cargo.toml
 DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
 SWIFT        := DEVELOPER_DIR="$(DEVELOPER_DIR)" swift
-SWIFT_ARGS   := --package-path macos --scratch-path "$(CURDIR)/target/swift"
+SWIFT_ARGS   := --package-path client --scratch-path "$(CURDIR)/target/swift"
 # SwiftPM can stamp the deployment target as the SDK version. AppKit uses the
 # linked SDK version to select the appearance of system controls.
 SWIFT_PLATFORM = -Xlinker -platform_version -Xlinker macos \
-	-Xlinker $(shell /usr/bin/plutil -extract LSMinimumSystemVersion raw macos/Info.plist) \
+	-Xlinker $(shell /usr/bin/plutil -extract LSMinimumSystemVersion raw client/Info.plist) \
 	-Xlinker $(shell DEVELOPER_DIR="$(DEVELOPER_DIR)" xcrun --sdk macosx --show-sdk-version) \
 	-Xlinker -rpath -Xlinker @executable_path/../Frameworks
 APP_BUNDLE   := target/debug/Kangaroo.app
 APP          := $(APP_BUNDLE)/Contents/MacOS/Kangaroo
-SERVER       := target/debug/kangaroo-server
+SERVER       := server/target/debug/kangaroo-server
 export RELEASE_DMG ?=
 
 .DEFAULT_GOAL := help
@@ -44,7 +46,7 @@ help:
 			description = $$0; sub(/^.*## /, "", description); \
 			descriptions[target] = description; \
 		} /^# Params: / { \
-			sub(/^# Params: /, ""); params[target] = params[target] "  " $$0 "\n"; \
+			sub(/^# Params: /, "", $$0); params[target] = params[target] "  " $$0 "\n"; \
 		} END { \
 			for (i = 1; i <= count; i++) { \
 				target = requested[i]; \
@@ -57,7 +59,7 @@ else
 help: ## List the targets
 	@awk '/^[a-zA-Z_-]+:.*## / && !/^server:/ { \
 		target = $$0; sub(/:.*/, "", target); \
-		sub(/^.*## /, ""); printf "  \033[36m%-12s\033[0m %s\n", target, $$0; \
+		sub(/^.*## /, "", $$0); printf "  \033[36m%-12s\033[0m %s\n", target, $$0; \
 	}' "$(firstword $(MAKEFILE_LIST))" | sort
 ## --- macOS app and Rust server -------------------------------------------
 
@@ -72,23 +74,23 @@ run-server: server ## Run the menu-bar server in the foreground
 
 server: ## Build the Rust menu-bar server
 # Params: Optional: CARGO
-	$(CARGO) build -p kangaroo-server
+	$(CARGO) build --manifest-path $(CARGO_MANIFEST) -p kangaroo-server
 
 build: server ## Build the SwiftUI app bundle and the Rust menu-bar server
 # Params: Optional: CARGO (cargo), DEVELOPER_DIR (/Applications/Xcode.app/Contents/Developer)
 # Params: Optional: SPARKLE_ARTIFACTS (target/swift/artifacts)
 	$(SWIFT) build $(SWIFT_ARGS) $(SWIFT_PLATFORM)
-	DEVELOPER_DIR="$(DEVELOPER_DIR)" sh macos/package-app.sh "$$($(SWIFT) build $(SWIFT_ARGS) --show-bin-path)" "$(SERVER)" "$(APP_BUNDLE)"
+	DEVELOPER_DIR="$(DEVELOPER_DIR)" sh client/package-app.sh "$$($(SWIFT) build $(SWIFT_ARGS) --show-bin-path)" "$(SERVER)" "$(APP_BUNDLE)"
 
-alpha-release: ## Build and stage a signed private alpha (see macos/RELEASING.md)
-# Params: Set release variables in the environment or in macos/.env.alpha.
+alpha-release: ## Build and stage a signed private alpha (see client/RELEASING.md)
+# Params: Set release variables in the environment or in client/.env.alpha.
 # Params: Required: VERSION=<major.minor.patch>, BUILD_NUMBER=<increasing positive integer>
 # Params: Required: FEED_URL=<HTTPS appcast URL ending in .xml>, SPARKLE_PUBLIC_KEY=<Ed25519 public key>
 # Params: Required: RELEASE_NOTES=<HTML or Markdown file>, SPARKLE_TOOLS=<Sparkle 2.10.1 bin directory>
 # Params: Optional: SPARKLE_PRIVATE_KEY_FILE=<key file; defaults to Keychain>
 # Params: Optional: CARGO (cargo), DEVELOPER_DIR (/Applications/Xcode.app/Contents/Developer)
 # Params: Optional: SPARKLE_ARTIFACTS (target/swift/artifacts)
-	DEVELOPER_DIR="$(DEVELOPER_DIR)" CARGO="$(CARGO)" sh macos/release-alpha.sh
+	DEVELOPER_DIR="$(DEVELOPER_DIR)" CARGO="$(CARGO)" sh client/release-alpha.sh
 
 # Launch outside the repository so the app uses its Application Support workspace.
 run-release: ## Launch the latest staged DMG (or set RELEASE_DMG to a specific file)
@@ -120,9 +122,9 @@ run-release: ## Launch the latest staged DMG (or set RELEASE_DMG to a specific f
 
 check: ## Check Rust formatting and lint, then run Rust and Swift tests
 # Params: Optional: CARGO, DEVELOPER_DIR
-	$(CARGO) fmt --all -- --check
-	$(CARGO) clippy --all-targets -- -D warnings
-	$(CARGO) test --all
+	$(CARGO) fmt --manifest-path $(CARGO_MANIFEST) --all -- --check
+	$(CARGO) clippy --manifest-path $(CARGO_MANIFEST) --all-targets -- -D warnings
+	$(CARGO) test --manifest-path $(CARGO_MANIFEST) --all
 	$(MAKE) test-swift
 
 test-swift: server ## Test the Swift app against an isolated Rust server

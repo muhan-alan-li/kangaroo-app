@@ -16,9 +16,9 @@ if [ -z "$framework" ]; then
     exit 1
 fi
 ditto "$framework" "$contents/Frameworks/Sparkle.framework"
-cp macos/Info.plist "$contents/Info.plist"
+cp client/Info.plist "$contents/Info.plist"
 cp "$swift_bin/Kangaroo" "$contents/MacOS/Kangaroo"
-cp macos/Helper-Info.plist "$helper/Info.plist"
+cp client/Helper-Info.plist "$helper/Info.plist"
 cp "$server" "$helper/MacOS/kangaroo-server"
 for bundle in "$swift_bin"/Kangaroo_Kangaroo.bundle "$swift_bin"/Kangaroo_Kangaroo.resources; do
     if [ -d "$bundle" ]; then
@@ -32,9 +32,9 @@ trap 'rm -rf "$icon_metadata"' EXIT
 minimum_os=$(/usr/bin/plutil -extract LSMinimumSystemVersion raw "$contents/Info.plist")
 xcrun --sdk macosx actool --compile "$resources" --platform macosx \
     --minimum-deployment-target "$minimum_os" --app-icon AppIcon \
-    --output-partial-info-plist "$icon_metadata/Info.plist" assets/AppIcon.icon
+    --output-partial-info-plist "$icon_metadata/Info.plist" client/assets/AppIcon.icon
 /usr/libexec/PlistBuddy -c "Merge '$icon_metadata/Info.plist'" "$contents/Info.plist"
-cp assets/kangaroo-menubar.svg "$resources/KangarooMark.svg"
+cp client/assets/kangaroo-menubar.svg "$resources/KangarooMark.svg"
 cat > "$resources/Credits.html" <<'CREDITS'
 <p>City and region data from <a href="https://www.geonames.org/">GeoNames</a>,
 licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.

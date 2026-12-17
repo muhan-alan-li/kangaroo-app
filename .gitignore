@@ -1,17 +1,11 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-# The iCIMS browser-impersonation fetcher's own venv (curl_cffi).
-.venv-icims/
-
 # OS / editor
 .DS_Store
 *.swp
+opencode.json
 
 # Build output.
 /target/
+/server/target/
 
 # The candidate's own inputs: candidate_profile.yaml, the resume PDFs, the transcript,
 # and the outreach voice and samples. Personal data -- never commit.
@@ -21,20 +15,16 @@ data/candidate/
 # data -- never commit. The app writes it during setup.
 data/profile/
 
-# Generated local state: the dedupe ledger, cached postings and descriptions, briefs,
-# the outreach log, board health, the sweep cache, logs, and resume backups. Some of it
-# is personal (outreach.jsonl holds contacts).
+# Generated local state: the dedupe ledger, cached postings and descriptions,
+# board health, the sweep cache, logs, and resume backups.
 /data/state/
-
-# Cargo runs engine tests from the crate directory.
-/crates/kangaroo-engine/data/state/.scan.lock
 
 # Any PDF here is a personal document (resume, transcript).
 *.pdf
 
 # Swift package workspace and build output.
-/macos/.build/
-/macos/.swiftpm/
+/client/.build/
+/client/.swiftpm/
 
 # Local alpha release settings
-/macos/.env.alpha
+/client/.env.alpha

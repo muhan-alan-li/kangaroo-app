@@ -14,7 +14,7 @@ fn fixture(name: &str) -> Value {
     .unwrap()
 }
 fn config() -> Yaml {
-    serde_yaml::from_str(include_str!("../../../data/config/filters.yaml")).unwrap()
+    serde_yaml::from_str(include_str!("../../../../data/config/filters.yaml")).unwrap()
 }
 #[test]
 fn posting_ids_match_python() {

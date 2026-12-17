@@ -813,7 +813,7 @@ mod tests {
                 .bind(id).bind(format!("https://example.com/{id}")).bind(expiry).bind(reason).execute(&pool).await.unwrap();
         }
         let filters =
-            serde_yaml::from_str(include_str!("../../../data/config/filters.yaml")).unwrap();
+            serde_yaml::from_str(include_str!("../../../../data/config/filters.yaml")).unwrap();
         let posts = ["profile", "legacy", "expired", "old", "unknown"].into_iter().map(|id| json!({
             "id":id, "source":"jobbank", "company":"Acme", "title":"Software Engineer", "location":"Vancouver, BC", "url":format!("https://example.com/{id}"), "posted":Utc::now().date_naive().to_string(), "age_days":0
         })).collect();
@@ -863,7 +863,7 @@ mod tests {
             .unwrap();
         kangaroo_db::migrate(&pool).await.unwrap();
         let filters =
-            serde_yaml::from_str(include_str!("../../../data/config/filters.yaml")).unwrap();
+            serde_yaml::from_str(include_str!("../../../../data/config/filters.yaml")).unwrap();
         let today = Utc::now().date_naive();
         let yesterday = today - Duration::days(1);
         let posting = |id: &str, source: &str, title: &str, location: &str, date: NaiveDate| {

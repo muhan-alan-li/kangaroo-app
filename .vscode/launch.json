@@ -4,21 +4,21 @@
             "type": "swift",
             "request": "launch",
             "args": [],
-            "cwd": "${workspaceFolder:kangaroo}/macos",
-            "name": "Debug Kangaroo (macos)",
+            "cwd": "${workspaceFolder:kangaroo}",
+            "name": "Debug Kangaroo (client)",
             "target": "Kangaroo",
             "configuration": "debug",
-            "preLaunchTask": "swift: Build Debug Kangaroo (macos)"
+            "preLaunchTask": "swift: Build Debug Kangaroo (client)"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
-            "cwd": "${workspaceFolder:kangaroo}/macos",
-            "name": "Release Kangaroo (macos)",
+            "cwd": "${workspaceFolder:kangaroo}",
+            "name": "Release Kangaroo (client)",
             "target": "Kangaroo",
             "configuration": "release",
-            "preLaunchTask": "swift: Build Release Kangaroo (macos)"
+            "preLaunchTask": "swift: Build Release Kangaroo (client)"
         }
     ]
 }

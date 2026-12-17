@@ -306,7 +306,7 @@ max_age_days: 7
 #   2. The reader. A tagged posting is worth pursuing only when the posting's main
 #      requirements can each be matched to specific candidate experience. Level II without
 #      that evidence is left alone. The portal tags it so the reader can apply that test.
-# `server/scan/engine.py` prints the tag and the portal carries it into the row.
+# The scanner carries the tag into the row for the dashboard to display.
 level_ii:
   enabled: true
   patterns:
@@ -325,8 +325,8 @@ level_ii:
 # Your salary floor in CAD, from target.comp_floor_cad in the candidate profile.
 # Postings whose published top-of-band is below this get flagged BELOW YOUR FLOOR and
 # sorted down, never dropped -- a low band is information, not a disqualifier.
-# Job Bank publishes a rate ("$50.00 to $70.00 hourly"), which scan.py annualises at
-# 2000 hours and marks as an estimate. Postings with no published salary are unaffected.
+# Postings publishing a rate ("$50.00 to $70.00 hourly") are annualised by the core
+# salary parser and marked as an estimate. Postings with no published salary are unaffected.
 comp_floor_cad: 80000
 
 # Companies to never show, whatever the posting says.

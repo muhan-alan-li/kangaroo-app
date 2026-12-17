@@ -1,14 +1,9 @@
-# Workday boards removed as structurally dead, by server/jobs/retry/prune.py.
+# Workday boards removed as structurally dead.
 #
 # A board lands here when it is `broken` on a structural failure (a Workday 404/422 -- a
-# wrong career-site name no retry can fix). `server/jobs/harvest/workday.py` reads this
-# list and skips these triples when it rebuilds data/config/workday_boards.yaml from the feed,
-# because the dead triples came from feed URLs and would otherwise be re-added on the
-# next harvest. Remove a line by hand to let a board back in (e.g. the employer fixed
-# the career-site name).
-#
-#     python3 -m server harvest workday
-#
+# wrong career-site name no retry can fix), so a rebuild of workday_boards.yaml from the
+# feed does not re-add the dead triples. Remove a line by hand to let a board back in
+# (e.g. the employer fixed the career-site name).
 
 tombstones:
   - {key: fragomen|wd1|FragomenCareers, tenant: fragomen, wd: wd1, site: FragomenCareers, pruned_at: 2026-10-19T05:00:21+00:00, reason: "HTTPError: HTTP Error 422: Unprocessable Entity"}

@@ -6,7 +6,7 @@
 # LinkedIn is scanned read-only through its public guest search, which needs no
 # account; applying there stays manual.
 
-# The egress guard every source shares (server/scan/net.py). The scan asks the local resolver
+# The egress guard every source shares (server/crates/kangaroo-scan/src/net.rs). The scan asks the local resolver
 # a few thousand questions in a burst -- the same shared ATS host once per board -- and the
 # resolver rate-limits per client: Pi-hole's default is 1000 queries in 60s, answered
 # REFUSED. Once tripped, every later lookup failed too, so a whole run lost all 1,288 Workday
@@ -80,11 +80,8 @@ sources:
     enabled: true
     kind: ats
     # Direct public ATS APIs. The highest-signal source, because these postings are
-    # real and applyable. The slug list lives in ats_boards.yaml, which
-    # server/jobs/probe_ats.py regenerates: every entry there answered its board API with at
-    # least one open posting when it was probed.
-    #
-    #     python3 -m server probe-ats
+    # real and applyable. The slug list lives in ats_boards.yaml; every entry there
+    # answered its board API with at least one open posting when it was last checked.
     #
     # data/config/workday_boards.yaml is the second board list. Workday is about 46% of the
     # Simplify feed and needs a tenant + wd number + career site per employer rather than
@@ -107,17 +104,16 @@ sources:
     # Two of the seven carry no publish date anywhere in their payload: Rippling and
     # BambooHR. Their postings arrive tagged `date_missing` and are reported once, because
     # there is nothing to age them by.
-    # iCIMS. The one source the scan cannot read itself: every customer host is behind an
-    # AWS WAF that 405s a plain HTTP client on every path, and a real browser passes on TLS
-    # fingerprint alone (it holds no aws-waf-token cookie to borrow). The reading therefore
-    # happens in server/scan/icims_fetch.py under .venv-icims, using curl_cffi browser impersonation,
-    # driven as a subprocess. With that venv absent the source is skipped with a message
-    # rather than failing the run.
+    # iCIMS. Customer hosts sit behind AWS WAF, which rejects a plain HTTP client on
+    # TLS fingerprint alone. The Rust scan does not have a browser-fingerprint client
+    # yet, so iCIMS boards are currently skipped with a message while the board list
+    # stays in data/config/icims_boards.yaml for a future fetcher.
     #
-    # The search view carries no date and offers no date sort, and the board's default order
-    # is not a recency proxy, so the fetcher reads each candidate's job detail page for the
-    # schema.org `datePosted`. `max_pages` bounds how much of a long board is enumerated,
-    # and a board that fills every page is reported -- a recent posting could sit past it.
+    # When implemented, the search view carries no date and offers no date sort, and
+    # the board's default order is not a recency proxy, so the fetcher will need to
+    # read each candidate's job detail page for the schema.org `datePosted`.
+    # `max_pages` bounds how much of a long board is enumerated, and a board that
+    # fills every page is reported -- a recent posting could sit past it.
     icims:
       max_pages: 4          # 4 x 50 postings per board; going past the cap is reported
       # Measured across all 247 hosts on 2026-10-02, and every level produced byte-identical
@@ -181,11 +177,10 @@ sources:
       # across several runs, never from a single sample.
       workers: 16
       timeout: 25
-      # server/jobs/scan/sweep.py sweeps this fleet on its own beat and leaves the postings in
-      # data/state/workday_sweep.json. The daily scan reads that file when it is younger than
-      # max_cache_age_hours and skips the sweep entirely; when the file is missing or older,
-      # the scan sweeps Workday itself, so an unscheduled separate pass costs time and never
-      # coverage. 30h covers a once-a-day sweep plus a missed night.
+      # A separate sweep can leave postings in data/state/workday_sweep.json. The scan
+      # reads that file when it is younger than max_cache_age_hours and skips the sweep
+      # entirely; when the file is missing or older, the scan sweeps Workday itself.
+      # 30h covers a once-a-day sweep plus a missed night.
       cache: data/state/workday_sweep.json
       max_cache_age_hours: 30
       # The cursor: a board whose keyword page one is identical to the last read that reached
@@ -235,11 +230,9 @@ sources:
     # ledger absorbs the repeats, and the dedupe key is the employer's own job id, so a
     # posting the ats source also finds is reported once.
     #
-    # Every posting carries the board slug behind it, and the scan harvests those slugs
-    # into data/state/sg_boards.json. server/jobs/probe_ats.py reads that file, so a company seen here
-    # once gets its whole board probed later, instead of only the one posting that
-    # surfaced. The feed is mostly United States startups; the location tiers decide what
-    # survives.
+    # Every posting carries the board slug behind it, and the scan records those slugs in
+    # the harvested_boards table and reports boards missing from ats_boards.yaml. The feed
+    # is mostly United States startups; the location tiers decide what survives.
     url: "https://startups.gallery/jobs"
 
   - id: workatastartup

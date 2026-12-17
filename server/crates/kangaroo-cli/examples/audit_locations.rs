@@ -13,7 +13,7 @@ async fn main() -> anyhow::Result<()> {
         .nth(1)
         .unwrap_or_else(|| "data/state/kangaroo.db".into());
     let filters = as_value(&load_filters("data/config/filters.yaml")?)?;
-    let pool = kangaroo_db::connect(&db).await?;
+    let pool = kangaroo_core::db::connect(&db).await?;
 
     let rows = sqlx::query(
         "SELECT id, source, company, title, location, tier, score, scanned_at, first_seen_at

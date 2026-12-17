@@ -77,41 +77,9 @@ pub(crate) fn percent_encode(text: &str) -> String {
     out
 }
 
-/// Remove HTML while retaining employer paragraph and list boundaries.
-pub fn description_text(fragment: &str) -> String {
-    use regex::Regex;
-    use std::sync::OnceLock;
-    static BREAKS: OnceLock<Regex> = OnceLock::new();
-    let text = BREAKS
-        .get_or_init(|| {
-            Regex::new(r"(?i)</?(?:p|div|li|ul|ol|h[1-6]|br|section|article|tr)(?:\s[^>]*)?/?>")
-                .unwrap()
-        })
-        .replace_all(fragment, "\n");
-    text.lines()
-        .map(strip_tags)
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n")
-}
+pub use kangaroo_core::services::text::{description_text, strip_tags};
 
-/// Python `core.strip_tags`: remove tags, decode entities, collapse spaces.
-pub fn strip_tags(fragment: &str) -> String {
-    use regex::Regex;
-    use std::sync::OnceLock;
-    static TAGS: OnceLock<Regex> = OnceLock::new();
-    static SPACES: OnceLock<Regex> = OnceLock::new();
-    let no_tags = TAGS
-        .get_or_init(|| Regex::new(r"(?s)<[^>]*>").unwrap())
-        .replace_all(fragment, " ");
-    let decoded = html_escape::decode_html_entities(&no_tags);
-    SPACES
-        .get_or_init(|| Regex::new(r"\s+").unwrap())
-        .replace_all(decoded.trim(), " ")
-        .into_owned()
-}
-
-/// The first non-skipped `href` in a fragment, matching Python `first_href`.
+/// The first non-skipped `href` in a fragment.
 pub(crate) fn first_href(fragment: &str) -> Option<String> {
     use regex::Regex;
     use std::sync::OnceLock;

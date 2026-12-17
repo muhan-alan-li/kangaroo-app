@@ -14,7 +14,6 @@ serde_json.workspace = true
 sqlx.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 kangaroo-core = { path = "../kangaroo-core" }
-kangaroo-db = { path = "../kangaroo-db" }
 kangaroo-protocol = { path = "../kangaroo-protocol" }
 uuid = { version = "1", features = ["v4"] }
 

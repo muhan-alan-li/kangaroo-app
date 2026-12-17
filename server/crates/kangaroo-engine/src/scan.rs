@@ -142,10 +142,8 @@ async fn prepare_scan(
     run_id: i64,
     only: &[String],
 ) -> anyhow::Result<(Yaml, Vec<Value>, ScanOutcome)> {
-    let root = std::env::var_os("KANGAROO_ROOT")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| ".".into()));
-    let config = root.join("data").join("config");
+    let root = kangaroo_core::paths::root();
+    let config = kangaroo_core::paths::config_dir(&root);
     // The profile is the source of truth once setup is done. The loaders fall
     // back to the hand-written files, so a workspace without a profile scans
     // exactly as it did before.
@@ -683,7 +681,8 @@ fn read_yaml(path: &Path) -> Option<Yaml> {
 /// Say so every scan, because nothing in the feed's own output reveals it.
 async fn report_unprobed(pool: &SqlitePool, root: &Path) {
     let probe_kinds = ["greenhouse", "ashby", "lever", "workable"];
-    let config = read_yaml(&root.join("data/config/ats_boards.yaml")).unwrap_or(Yaml::Null);
+    let config = read_yaml(&kangaroo_core::paths::config_dir(root).join("ats_boards.yaml"))
+        .unwrap_or(Yaml::Null);
     let mut known = std::collections::HashSet::new();
     if let Some(map) = config.as_mapping() {
         for (key, rows) in map {
@@ -757,7 +756,7 @@ mod tests {
             .connect("sqlite::memory:")
             .await
             .unwrap();
-        kangaroo_db::migrate(&pool).await.unwrap();
+        kangaroo_core::db::migrate(&pool).await.unwrap();
         let run_id = sqlx::query(
             "INSERT INTO scan_runs(mode,status,started_at) VALUES('quick','running','fixture')",
         )
@@ -801,7 +800,7 @@ mod tests {
             .connect("sqlite::memory:")
             .await
             .unwrap();
-        kangaroo_db::migrate(&pool).await.unwrap();
+        kangaroo_core::db::migrate(&pool).await.unwrap();
         for (id, reason, expiry) in [
             ("profile", Some("profile"), "+5 days"),
             ("legacy", None, "+5 days"),
@@ -861,7 +860,7 @@ mod tests {
             .connect("sqlite::memory:")
             .await
             .unwrap();
-        kangaroo_db::migrate(&pool).await.unwrap();
+        kangaroo_core::db::migrate(&pool).await.unwrap();
         let filters =
             serde_yaml::from_str(include_str!("../../../../data/config/filters.yaml")).unwrap();
         let today = Utc::now().date_naive();
@@ -1023,7 +1022,7 @@ mod tests {
             .connect("sqlite::memory:")
             .await
             .unwrap();
-        kangaroo_db::migrate(&pool).await.unwrap();
+        kangaroo_core::db::migrate(&pool).await.unwrap();
         sqlx::query(
             "INSERT INTO postings(id, source, company, title, expires_on, first_seen_at, last_seen_at)
              VALUES ('expired', 'fixture', 'Company', 'Engineer', '2000-01-01', '1999-12-25', '1999-12-25')",

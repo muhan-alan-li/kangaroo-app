@@ -87,7 +87,7 @@ async fn database() -> SqlitePool {
         .connect("sqlite::memory:")
         .await
         .unwrap();
-    kangaroo_db::migrate(&pool).await.unwrap();
+    kangaroo_core::db::migrate(&pool).await.unwrap();
     sqlx::query("INSERT INTO postings(id,source,company,title,location,url,first_seen_at,last_seen_at) VALUES('p','jobbank','Acme','Software Engineer','Vancouver, BC','https://example.com','2026-01-01','2026-01-01')").execute(&pool).await.unwrap();
     sqlx::query("INSERT INTO descriptions(posting_id,text,source) VALUES('p','Build Rust APIs with SQL.','fixture')").execute(&pool).await.unwrap();
     pool

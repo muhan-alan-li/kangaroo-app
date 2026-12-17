@@ -7,6 +7,7 @@ use crate::ScanContext;
 use anyhow::Result;
 use futures::stream::{self, StreamExt};
 use kangaroo_core::filters::region_signals;
+use kangaroo_core::parsing::parse_age_days;
 use kangaroo_core::posting::make_posting;
 use regex::Regex;
 use serde_json::{Value, json};
@@ -46,32 +47,6 @@ pub fn region_ok(location: &str) -> bool {
     !CODES
         .get_or_init(|| Regex::new(FOREIGN_CODES).unwrap())
         .is_match(location)
-}
-
-pub fn parse_age(text: &str) -> Option<i64> {
-    static DAYS: OnceLock<Regex> = OnceLock::new();
-    static MONTHS: OnceLock<Regex> = OnceLock::new();
-    let text = text.trim().to_lowercase();
-    if text.is_empty() {
-        return None;
-    }
-    if text.ends_with("today") {
-        return Some(0);
-    }
-    if text.ends_with("yesterday") {
-        return Some(1);
-    }
-    if let Some(capture) = DAYS
-        .get_or_init(|| Regex::new(r"(\d+)\s*\+?\s*day").unwrap())
-        .captures(&text)
-    {
-        return capture[1].parse().ok();
-    }
-    MONTHS
-        .get_or_init(|| Regex::new(r"(\d+)\s*\+?\s*month").unwrap())
-        .captures(&text)
-        .and_then(|capture| capture[1].parse::<i64>().ok())
-        .map(|months| months * 30)
 }
 
 pub fn role_regex(words: &[String]) -> Option<Regex> {
@@ -115,7 +90,7 @@ pub fn parse_posts(body: &str, window: i64) -> Vec<(Value, Option<i64>)> {
             let age = post
                 .get("postedOn")
                 .and_then(Value::as_str)
-                .and_then(parse_age);
+                .and_then(|text| parse_age_days(text, None));
             if age.is_some_and(|age| age > window) {
                 return None;
             }
@@ -272,7 +247,7 @@ async fn fetch_board(
             let age = post
                 .get("postedOn")
                 .and_then(Value::as_str)
-                .and_then(parse_age);
+                .and_then(|text| parse_age_days(text, None));
             if age.is_some_and(|age| age > window) {
                 continue;
             }

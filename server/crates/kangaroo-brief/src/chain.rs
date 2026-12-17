@@ -100,22 +100,25 @@ async fn run_stages(
         message,
         source: None,
     };
-    let row = kangaroo_db::posting(pool, posting_id)
-        .await
-        .map_err(|_| {
-            fail(
-                "Posting data",
-                "Could not read the posting from the database.".into(),
-            )
-        })?
-        .ok_or_else(|| {
-            fail(
-                "Posting data",
-                "This posting is no longer available.".into(),
-            )
-        })?;
+    let row: (String, String, Option<String>, Option<String>) =
+        sqlx::query_as("SELECT company, title, location, url FROM postings WHERE id = ?")
+            .bind(posting_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(|_| {
+                fail(
+                    "Posting data",
+                    "Could not read the posting from the database.".into(),
+                )
+            })?
+            .ok_or_else(|| {
+                fail(
+                    "Posting data",
+                    "This posting is no longer available.".into(),
+                )
+            })?;
     let row = json!({
-        "company": row.company, "title": row.title, "location": row.location, "url": row.url
+        "company": row.0, "title": row.1, "location": row.2, "url": row.3
     });
     let (text, source): (String, String) = sqlx::query_as(
         "SELECT text, COALESCE(source, 'cache') FROM descriptions WHERE posting_id = ? AND trim(text) != ''",

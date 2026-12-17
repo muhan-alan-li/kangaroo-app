@@ -12,8 +12,9 @@ path = "src/main.rs"
 anyhow.workspace = true
 chrono.workspace = true
 clap.workspace = true
-flume = "0.12"
+flume.workspace = true
 serde_json.workspace = true
+kangaroo-core = { path = "../kangaroo-core" }
 kangaroo-engine = { path = "../kangaroo-engine" }
 kangaroo-protocol = { path = "../kangaroo-protocol" }
 

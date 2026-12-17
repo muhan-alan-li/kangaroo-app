@@ -19,6 +19,5 @@ serde_yaml.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 kangaroo-core = { path = "../kangaroo-core" }
-kangaroo-db = { path = "../kangaroo-db" }
 kangaroo-engine = { path = "../kangaroo-engine" }
 kangaroo-scan = { path = "../kangaroo-scan" }

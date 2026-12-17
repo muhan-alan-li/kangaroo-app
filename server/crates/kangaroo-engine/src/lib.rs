@@ -237,7 +237,7 @@ async fn run_engine(
                 Ok(_) if updating => { emit_error(&events, ErrorKind::Busy, "The app is preparing an update.".into(), "update"); }
                 Ok(Command::Scan { mode }) => {
                     if scanning { emit_error(&events, ErrorKind::Busy, "a scan is already running".into(), "scan"); continue; }
-                    match acquire_scan_lock() {
+                    match acquire_scan_lock(&db_path) {
                         Ok(lock) => {
                             scanning = true;
                             scan_state = ScanState::Running { mode };
@@ -525,8 +525,8 @@ async fn open_database(path: &std::path::Path) -> Result<SqlitePool> {
     let path = path
         .to_str()
         .with_context(|| format!("database path is not UTF-8: {}", path.display()))?;
-    let pool = kangaroo_db::connect(path).await?;
-    kangaroo_db::migrate(&pool).await?;
+    let pool = kangaroo_core::db::connect(path).await?;
+    kangaroo_core::db::migrate(&pool).await?;
     Ok(pool)
 }
 async fn snapshot(
@@ -1070,11 +1070,12 @@ fn tier_options() -> Vec<TierOption> {
         .collect()
 }
 fn read_config_files() -> usize {
-    let profile = kangaroo_core::profile::load_profile(&kangaroo_core::profile::root())
+    let root = kangaroo_core::paths::root();
+    let profile = kangaroo_core::profile::load_profile(&root)
         .ok()
         .flatten()
         .is_some() as usize;
-    let configs = fs::read_dir("data/config")
+    let configs = fs::read_dir(kangaroo_core::paths::config_dir(&root))
         .map(|it| {
             it.flatten()
                 .filter(|e| {
@@ -1088,9 +1089,13 @@ fn read_config_files() -> usize {
         .unwrap_or(0);
     configs + profile
 }
-fn acquire_scan_lock() -> std::io::Result<std::fs::File> {
+fn acquire_scan_lock(db_path: &std::path::Path) -> std::io::Result<std::fs::File> {
     use std::os::fd::AsRawFd;
-    let path = PathBuf::from("data/state/.scan.lock");
+    let name = db_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("kangaroo.db");
+    let path = db_path.with_file_name(format!(".{name}.scan.lock"));
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -1152,6 +1157,12 @@ mod tests {
         let _ = fs::remove_file(path);
         for suffix in ["-wal", "-shm"] {
             let _ = fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+        if let (Some(parent), Some(name)) = (
+            path.parent(),
+            path.file_name().and_then(|name| name.to_str()),
+        ) {
+            let _ = fs::remove_file(parent.join(format!(".{name}.scan.lock")));
         }
     }
     fn block_on<F: std::future::Future>(future: F) -> F::Output {
@@ -1259,9 +1270,9 @@ mod tests {
     #[test]
     fn busy_lock() {
         let _serial = SCAN_TEST_LOCK.lock().unwrap();
-        let file = acquire_scan_lock().unwrap();
         let path = temp_path("busy");
         remove_database(&path);
+        let file = acquire_scan_lock(&path).unwrap();
         let handle = Engine::spawn(path.clone()).unwrap();
         let rx = handle.events.clone();
         assert!(matches!(
@@ -1827,7 +1838,7 @@ mod tests {
                 .connect("sqlite::memory:")
                 .await
                 .unwrap();
-            kangaroo_db::migrate(&pool).await.unwrap();
+            kangaroo_core::db::migrate(&pool).await.unwrap();
             sqlx::query("INSERT INTO postings(id,source,company,title,location,url,first_seen_at,last_seen_at,expires_on) VALUES('p','jobbank','Acme','Software Engineer','Toronto, ON','https://example.com/p','2020-01-01','2020-01-02',date('now','+5 days'))")
                 .execute(&pool).await.unwrap();
             sqlx::query(

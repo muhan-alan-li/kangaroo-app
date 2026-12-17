@@ -217,8 +217,9 @@ pub async fn hydrate(
     posting_id: &str,
 ) -> Result<Hydration> {
     hydrate_with(pool, posting_id, |posting| async move {
-        let http =
-            kangaroo_scan::HttpClient::from_sources_file(&root.join("data/config/sources.yaml"))?;
+        let http = kangaroo_scan::HttpClient::from_sources_file(
+            &kangaroo_core::paths::config_dir(root).join("sources.yaml"),
+        )?;
         let ctx = ScanContext::with_root(http, root);
         Ok(fetch(&ctx, &posting).await)
     })
@@ -297,7 +298,7 @@ async fn fetch(ctx: &ScanContext, posting: &Value) -> Option<String> {
 }
 
 fn clean(text: &str) -> Option<String> {
-    let text = kangaroo_scan::sources::description_text(text);
+    let text = kangaroo_core::services::text::description_text(text);
     let text: String = text.trim().chars().take(DESC_LIMIT).collect();
     (!text.is_empty()).then_some(text)
 }
@@ -455,10 +456,11 @@ mod tests {
         sqlx::query("CREATE TABLE postings (id TEXT PRIMARY KEY, title TEXT, url TEXT, ats TEXT, has_text INTEGER)").execute(&pool).await.unwrap();
         sqlx::query("CREATE TABLE descriptions (posting_id TEXT PRIMARY KEY, text TEXT, source TEXT, fetched_at TEXT)").execute(&pool).await.unwrap();
         sqlx::query("INSERT INTO postings VALUES ('p', 'Engineer', 'https://boards.greenhouse.io/acme/jobs/123', 'greenhouse', 0)").execute(&pool).await.unwrap();
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let http =
-            kangaroo_scan::HttpClient::from_sources_file(&root.join("data/config/sources.yaml"))
-                .unwrap();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let http = kangaroo_scan::HttpClient::from_sources_file(
+            &kangaroo_core::paths::config_dir(&root).join("sources.yaml"),
+        )
+        .unwrap();
         let ctx = ScanContext::with_root(http, root);
         let mut postings = vec![
             serde_json::json!({"id":"p", "title":"Engineer", "url":"https://boards.greenhouse.io/acme/jobs/123", "ats":"greenhouse"}),

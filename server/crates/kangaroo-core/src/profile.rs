@@ -21,7 +21,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 /// The folder the app owns. It holds the profile and the resume text.
-pub const PROFILE_DIR: &str = "data/profile";
+pub const PROFILE_DIR: &str = crate::paths::PROFILE_DIR;
 pub const PROFILE_FILE: &str = "profile.yaml";
 pub const RESUME_FILE: &str = "resume.md";
 /// The header every written profile carries. `serde_yaml` drops comments, so
@@ -34,7 +34,7 @@ const HEADER: &str = "\
 # app show setup again.
 ";
 
-/// Who the candidate is. The brief engine reads the resume and the name.
+/// Who the candidate is. The profile form and resume editor read the name and resume.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Candidate {
@@ -143,7 +143,7 @@ impl Default for Remote {
 
 /// The annual salary range. The pipeline filters on `amount`, the minimum the
 /// candidate will accept; `max_amount` (zero means no ceiling) is carried into
-/// the filter document for the brief to read. The currency names both numbers.
+/// the filter document for readers of the search. The currency names both numbers.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CompFloor {
@@ -585,11 +585,9 @@ struct LevelIiOut {
     min_score: i64,
 }
 
-/// The workspace root: `KANGAROO_ROOT` when set, else the current directory.
+/// The workspace root, resolved by [`crate::paths::root`].
 pub fn root() -> PathBuf {
-    std::env::var_os("KANGAROO_ROOT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| ".".into()))
+    crate::paths::root()
 }
 
 pub fn profile_path(root: &Path) -> PathBuf {
@@ -622,7 +620,7 @@ pub fn save_profile(root: &Path, profile: &Profile) -> Result<PathBuf> {
     Ok(path)
 }
 
-/// Write the resume text the brief engine reads.
+/// Write the resume text the profile editor reads.
 pub fn save_resume(root: &Path, text: &str) -> Result<PathBuf> {
     let path = root.join(PROFILE_DIR).join(RESUME_FILE);
     if let Some(parent) = path.parent() {
@@ -651,8 +649,8 @@ pub fn resume_text(root: &Path, profile: Option<&Profile>) -> String {
     "(resume text is unavailable)".into()
 }
 
-/// The name the brief prompts use for the resume. Falls back to a neutral
-/// phrase so a new user without a name still gets a sensible prompt.
+/// The candidate's display name. Falls back to a neutral phrase when the user
+/// has not entered one yet.
 pub fn candidate_name(profile: Option<&Profile>) -> String {
     profile
         .map(|profile| profile.candidate.name.trim().to_owned())
@@ -672,14 +670,14 @@ fn read_yaml(path: &Path) -> Option<Yaml> {
 pub fn filters_document(root: &Path) -> Yaml {
     match load_profile(root) {
         Ok(Some(profile)) => profile.to_filters(),
-        _ => read_yaml(&root.join("data/config/filters.yaml")).unwrap_or(Yaml::Null),
+        _ => read_yaml(&crate::paths::config_dir(root).join("filters.yaml")).unwrap_or(Yaml::Null),
     }
 }
 
 /// The source registry, with the profile's own search applied to the job board.
 /// Other sources take their feed or board list and need no per-user text.
 pub fn sources_document(root: &Path) -> Yaml {
-    let mut doc = match read_yaml(&root.join("data/config/sources.yaml")) {
+    let mut doc = match read_yaml(&crate::paths::config_dir(root).join("sources.yaml")) {
         Some(doc) => doc,
         None => return Yaml::Null,
     };

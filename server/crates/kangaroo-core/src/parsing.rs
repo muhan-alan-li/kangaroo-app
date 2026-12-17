@@ -31,17 +31,37 @@ pub fn parse_age_days(text: &str, posted: Option<NaiveDate>) -> Option<i64> {
     }
     static RE: OnceLock<Regex> = OnceLock::new();
     let lowered = text.trim().to_lowercase();
+    if lowered.is_empty() {
+        return None;
+    }
+    if lowered.ends_with("today") {
+        return Some(0);
+    }
+    if lowered.ends_with("yesterday") {
+        return Some(1);
+    }
     let c = RE
-        .get_or_init(|| Regex::new(r"^(\d+)\s*(h|d|w|mo|m|y)$").unwrap())
+        .get_or_init(|| {
+            Regex::new(
+                r"(\d+)\s*\+?\s*(hours?|hrs?|h|days?|d|weeks?|w|months?|mos?|mo|m|years?|y)\b",
+            )
+            .unwrap()
+        })
         .captures(&lowered)?;
     let n: i64 = c[1].parse().ok()?;
-    Some(match &c[2] {
-        "h" => 0,
-        "d" => n,
-        "w" => n * 7,
-        "m" | "mo" => n * 30,
-        "y" => n * 365,
-        _ => return None,
+    let unit = &c[2];
+    Some(if unit.starts_with('h') {
+        0
+    } else if unit.starts_with('d') {
+        n
+    } else if unit.starts_with('w') {
+        n * 7
+    } else if unit.starts_with('m') {
+        n * 30
+    } else if unit.starts_with('y') {
+        n * 365
+    } else {
+        return None;
     })
 }
 pub fn parse_salary(text: Option<&str>) -> Option<(f64, f64, bool)> {
@@ -83,26 +103,6 @@ pub fn parse_salary(text: Option<&str>) -> Option<(f64, f64, bool)> {
     let lo = amounts.iter().copied().fold(f64::INFINITY, f64::min) * mult;
     let hi = amounts.iter().copied().fold(0.0, f64::max) * mult;
     Some((lo, hi, mult != 1.0))
-}
-pub fn strip_tags(fragment: &str) -> String {
-    let tag = Regex::new(r"(?s)<[^>]*>").unwrap();
-    let no = tag.replace_all(fragment, " ");
-    let entities = [
-        ("&amp;", "&"),
-        ("&lt;", "<"),
-        ("&gt;", ">"),
-        ("&quot;", "\""),
-        ("&#39;", "'"),
-        ("&nbsp;", " "),
-    ];
-    let mut s = no.into_owned();
-    for (a, b) in entities {
-        s = s.replace(a, b)
-    }
-    Regex::new(r"\s+")
-        .unwrap()
-        .replace_all(s.trim(), " ")
-        .into_owned()
 }
 pub fn parse_iso_datetime(s: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(s)

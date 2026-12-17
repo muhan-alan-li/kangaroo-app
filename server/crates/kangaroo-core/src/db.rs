@@ -1,25 +1,7 @@
+//! SQLite connection and schema upgrades shared by the server and engine.
+
 use anyhow::Result;
-use sqlx::{FromRow, SqlitePool, sqlite::SqlitePoolOptions};
-
-#[derive(Debug, Clone, FromRow)]
-pub struct PostingRow {
-    pub id: String,
-    pub source: String,
-    pub raw_id: Option<String>,
-    pub company: String,
-    pub title: String,
-    pub location: Option<String>,
-    pub url: Option<String>,
-    pub posted: Option<String>,
-    pub age_days: Option<i64>,
-    pub tier: Option<String>,
-    pub score: Option<i64>,
-}
-
-pub async fn posting(pool: &SqlitePool, id: &str) -> Result<Option<PostingRow>> {
-    Ok(sqlx::query_as::<_, PostingRow>("SELECT id, source, raw_id, company, title, location, url, posted, age_days, tier, score FROM postings WHERE id = ?")
-        .bind(id).fetch_optional(pool).await?)
-}
+use sqlx::{SqlitePool, sqlite::SqlitePoolOptions};
 
 pub async fn connect(path: &str) -> Result<SqlitePool> {
     let url = format!("sqlite://{}?mode=rwc", path);

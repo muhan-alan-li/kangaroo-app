@@ -21,10 +21,10 @@ use std::{
 #[derive(Parser)]
 #[command(name = "kangaroo-server", about = "Kangaroo menu-bar server")]
 struct Args {
-    /// Database file. Defaults to data/state/kangaroo.db.
+    /// Database file. Defaults to data/state/kangaroo.db under the workspace root.
     #[arg(long)]
     db: Option<PathBuf>,
-    /// Unix socket path. Defaults to data/state/kangaroo.sock.
+    /// Unix socket path. Defaults to data/state/kangaroo.sock under the workspace root.
     #[arg(long)]
     socket: Option<PathBuf>,
     /// Do not install the menu-bar status item; run until killed.
@@ -34,9 +34,10 @@ struct Args {
 
 fn main() -> Result<()> {
     let args = Args::parse();
+    let workspace_root = kangaroo_core::paths::root();
     let db_path = args
         .db
-        .unwrap_or_else(|| PathBuf::from("data/state/kangaroo.db"));
+        .unwrap_or_else(|| kangaroo_core::paths::state_dir(&workspace_root).join("kangaroo.db"));
     let socket_path = args
         .socket
         .unwrap_or_else(kangaroo_protocol::default_socket_path);
@@ -116,7 +117,7 @@ fn run_menu_bar(
 
 #[cfg(target_os = "macos")]
 fn launch_app(destination: &str, socket_path: &std::path::Path) {
-    let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let root = kangaroo_core::paths::root();
     let executable = std::env::current_exe().ok();
     let bundled = executable.as_ref().and_then(|path| {
         let app = path.ancestors().nth(3)?;
@@ -140,9 +141,17 @@ fn launch_app(destination: &str, socket_path: &std::path::Path) {
         .arg("-a")
         .arg(app.unwrap_or_else(|| std::path::Path::new("Kangaroo")))
         .arg("--env")
-        .arg(format!("KANGAROO_ROOT={}", root.display()))
+        .arg(format!(
+            "{}={}",
+            kangaroo_core::paths::ENV_ROOT,
+            root.display()
+        ))
         .arg("--env")
-        .arg(format!("KANGAROO_SOCKET_PATH={}", socket_path.display()))
+        .arg(format!(
+            "{}={}",
+            kangaroo_core::paths::ENV_SOCKET_PATH,
+            socket_path.display()
+        ))
         .arg("-u")
         .arg(format!("kangaroo://{destination}"))
         .spawn();

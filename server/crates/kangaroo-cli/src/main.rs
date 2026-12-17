@@ -108,8 +108,9 @@ async fn main() -> Result<()> {
                 fs::create_dir_all(parent)?;
             }
             let pool =
-                kangaroo_db::connect(db.to_str().context("database path is not UTF-8")?).await?;
-            kangaroo_db::migrate(&pool).await?;
+                kangaroo_core::db::connect(db.to_str().context("database path is not UTF-8")?)
+                    .await?;
+            kangaroo_core::db::migrate(&pool).await?;
             let (events, _event_rx) = flume::unbounded();
             let (_cancel_tx, cancel) = tokio::sync::watch::channel(false);
             let outcome =
@@ -223,7 +224,7 @@ async fn run_sweep(
     json: bool,
 ) -> Result<()> {
     let pool = open_pool(&db)?;
-    kangaroo_db::migrate(&pool).await?;
+    kangaroo_core::db::migrate(&pool).await?;
     let cfg = with_workers(ats_source_config()?, workers);
     let ctx = scan_context()?;
     let all = workday_boards(&ctx, &cfg);
@@ -295,7 +296,7 @@ async fn run_retry(
     json: bool,
 ) -> Result<()> {
     let pool = open_pool(&db)?;
-    kangaroo_db::migrate(&pool).await?;
+    kangaroo_core::db::migrate(&pool).await?;
     let cfg = with_workers(ats_source_config()?, Some(workers));
     let ctx = scan_context()?;
     let configured = workday_boards(&ctx, &cfg);
@@ -369,7 +370,7 @@ async fn run_retry(
 
 async fn run_prune(db: PathBuf, dry_run: bool, explicit: Vec<String>) -> Result<()> {
     let pool = open_pool(&db)?;
-    kangaroo_db::migrate(&pool).await?;
+    kangaroo_core::db::migrate(&pool).await?;
     let rows = sqlx::query(
         "SELECT key,last_error FROM board_health WHERE status='broken' AND error_kind='structural'",
     )
@@ -503,7 +504,7 @@ fn atomic_write(path: &Path, body: &str) -> Result<()> {
 async fn run_probe(db: PathBuf, report: bool, min_jobs: usize, workers: usize) -> Result<()> {
     use futures::stream::{self, StreamExt};
     let pool = open_pool(&db)?;
-    kangaroo_db::migrate(&pool).await?;
+    kangaroo_core::db::migrate(&pool).await?;
     let ctx = scan_context()?;
     let cfg: serde_yaml::Value =
         serde_yaml::from_str("companies_files: [data/config/ats_boards.yaml]")?;
@@ -690,8 +691,9 @@ async fn run_migrate_locations(db: PathBuf, dry_run: bool) -> Result<()> {
     if let Some(parent) = db.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent)?;
     }
-    let pool = kangaroo_db::connect(db.to_str().context("database path is not UTF-8")?).await?;
-    kangaroo_db::migrate(&pool).await?;
+    let pool =
+        kangaroo_core::db::connect(db.to_str().context("database path is not UTF-8")?).await?;
+    kangaroo_core::db::migrate(&pool).await?;
     let filters = kangaroo_core::profile::filters_document(&kangaroo_core::profile::root());
     let tiers = kangaroo_core::filters::tier_lookup(&filters);
 
